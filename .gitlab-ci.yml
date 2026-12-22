@@ -49,7 +49,8 @@ default:
   script:
     - docker system df
     - docker build --platform "linux/$ARCH" --provenance=false -t "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-$ARCH" .
-    - docker push "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-$ARCH"
+    # Three tries, as the registry can answer 502 for a moment (layers already pushed are skipped)
+    - for try in 1 2 3; do docker push "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-$ARCH" && break; [ $try = 3 ] && exit 1; sleep 20; done
     # The registry has it now; the build cache keeps its layers for the next build
     - docker image rm "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-$ARCH"
 
