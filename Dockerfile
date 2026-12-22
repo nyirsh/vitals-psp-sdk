@@ -42,10 +42,10 @@ RUN set -eu; \
 FROM ubuntu:26.04
 ENV DEBIAN_FRONTEND=noninteractive
 # vitals' builds: make and CMake (Mbed TLS, curl), git (CMake's FetchContent), patch (the shared Mbed
-# TLS patches) and Python (psp/tools, a module's relocations rewritten in Sony's compact form); the
-# libraries the toolchain's own programs (GCC, binutils, pspdev's tools) are linked with
+# TLS patches), Python (psp/tools, a module's relocations rewritten in Sony's compact form) and xxd (a
+# file as a C array); the libraries the toolchain's own programs (GCC, binutils, pspdev's tools) are linked with
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        make cmake ninja-build git patch python3 ca-certificates curl bash file pkg-config \
+        make cmake ninja-build git patch python3 xxd ca-certificates curl bash file pkg-config \
         libgmp10 libmpfr6 libmpc3 libisl23 zlib1g libzstd1 libelf1t64 libusb-1.0-0 libreadline8t64 \
         libncursesw6 libstdc++6 libarchive13t64 libcurl4t64 libssl3t64 \
     && rm -rf /var/lib/apt/lists/*

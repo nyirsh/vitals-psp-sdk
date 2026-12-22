@@ -3,7 +3,7 @@
 The build environment for vitals' PSP port (`psp/` in [vitals](https://gitlab.com/nyirsh/vitals)) as
 a Docker image: [pspdev](https://github.com/pspdev/pspdev)'s toolchain (GCC 15 for the Allegrex,
 newlib, the PSPSDK and pspdev's packages) at a pinned release, on Ubuntu 26.04, with what vitals'
-build adds to it: CMake, Ninja, git, GNU patch and Python.
+build adds to it: CMake, Ninja, git, GNU patch, Python and xxd.
 
 pspdev's own image, `pspdev/pspdev`, is published for amd64 only, so on an Apple silicon Mac every
 PSP build ran under emulation. pspdev does publish its toolchain prebuilt for both x86-64 and arm64
