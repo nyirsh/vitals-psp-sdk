@@ -1,0 +1,101 @@
+# Builds the image for amd64 and arm64 on a self-hosted runner, with the host's Docker (its build
+# cache survives between runs, so a rebuild only redoes what changed), then publishes both under one
+# multi-arch tag on the project's container registry:
+#   $CI_REGISTRY_IMAGE:latest          the default branch's newest build
+#   $CI_REGISTRY_IMAGE:pspdev-<release> the newest build of that pspdev release (v20261203...)
+#   $CI_REGISTRY_IMAGE:sha-<commit>    this repository's commit
+#   $CI_REGISTRY_IMAGE:<tag>           a git tag (v1, v2...)
+# plus one tag per architecture and commit (sha-<commit>-amd64, -arm64), which the multi-arch tags
+# are made from. The same multi-arch tags are copied (not built again) to Docker Hub
+# (<user>/vitals-psp-sdk) and GitHub's registry (ghcr.io/<user>/vitals-psp-sdk) when the project
+# has their variables. GitLab is this project's home: the GitHub repository only mirrors it
+# (GitLab's push mirror), and its registry only gets these copies
+#
+# The runners (docs/self-hosted-runner.md): Docker executors with the host's /var/run/docker.sock
+# mounted, protected (protected branches and tags only, as their jobs control the host's Docker),
+# one tagged vitals-sdk-amd64 and one vitals-sdk-arm64. An Apple silicon Mac can carry the arm64
+# tag and build natively; while it's off, build-arm64 (and publish after it) waits for it, and may
+# fail as stuck after some hours, to be retried once it's back. One host can carry both tags
+# instead: the architecture that isn't its own is then built under QEMU (binfmt), which for this
+# image (no compiling) takes minutes. The same runners as vitals-ps3-sdk's
+# (../vitals-ps3-sdk/docs/self-hosted-runner.md)
+stages: [build, publish]
+
+workflow:
+  rules:
+    - if: $CI_COMMIT_TAG =~ /^v/
+    - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      changes: [Dockerfile, .dockerignore, .gitlab-ci.yml]
+
+# A newer pipeline on the same branch cancels the older one's builds (with the project's "Auto-cancel
+# redundant pipelines", on by default); a publish already running is left to finish
+default:
+  interruptible: true
+
+# The host's Docker, through the socket the runner mounts (no Docker-in-Docker service)
+.docker:
+  image: docker:28
+  tags: [vitals-sdk-amd64]
+  before_script:
+    - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+
+.build:
+  extends: .docker
+  stage: build
+  # pspdev's toolchain comes prebuilt: a build is a download and Ubuntu's packages, minutes even
+  # under QEMU
+  timeout: 1h
+  script:
+    - docker system df
+    - docker build --platform "linux/$ARCH" --provenance=false -t "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-$ARCH" .
+    - docker push "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-$ARCH"
+    # The registry has it now; the build cache keeps its layers for the next build
+    - docker image rm "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-$ARCH"
+
+build-amd64:
+  extends: .build
+  tags: [vitals-sdk-amd64]
+  variables:
+    ARCH: amd64
+
+build-arm64:
+  extends: .build
+  tags: [vitals-sdk-arm64]
+  variables:
+    ARCH: arm64
+
+publish:
+  extends: .docker
+  stage: publish
+  interruptible: false
+  script:
+    - pspdev=$(sed -n 's/^ARG PSPDEV_RELEASE=//p' Dockerfile)
+    - names="sha-$CI_COMMIT_SHORT_SHA pspdev-$pspdev"
+    - if [ "$CI_COMMIT_BRANCH" = "$CI_DEFAULT_BRANCH" ]; then names="$names latest"; fi
+    - if [ -n "$CI_COMMIT_TAG" ]; then names="$names $CI_COMMIT_TAG"; fi
+    - tags=""; for name in $names; do tags="$tags -t $CI_REGISTRY_IMAGE:$name"; done
+    - docker buildx imagetools create $tags
+        "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-amd64"
+        "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA-arm64"
+    - docker buildx imagetools inspect "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+    # Docker Hub too, when the project has the DOCKERHUB_USERNAME and DOCKERHUB_TOKEN variables: the
+    # same image, copied from GitLab's registry rather than built again
+    - |
+      if [ -n "$DOCKERHUB_USERNAME" ]; then
+        hub="docker.io/$(echo "$DOCKERHUB_USERNAME" | tr A-Z a-z)/vitals-psp-sdk"
+        echo "$DOCKERHUB_TOKEN" | docker login -u "$DOCKERHUB_USERNAME" --password-stdin docker.io
+        tags=""; for name in $names; do tags="$tags -t $hub:$name"; done
+        docker buildx imagetools create $tags "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+        docker buildx imagetools inspect "$hub:sha-$CI_COMMIT_SHORT_SHA"
+      fi
+    # GitHub's registry too, when the project has the GHCR_USERNAME and GHCR_TOKEN variables (a
+    # classic token with write:packages): the same copy, for the GitHub mirror's users
+    - |
+      if [ -n "$GHCR_USERNAME" ]; then
+        ghcr="ghcr.io/$(echo "$GHCR_USERNAME" | tr A-Z a-z)/vitals-psp-sdk"
+        echo "$GHCR_TOKEN" | docker login -u "$GHCR_USERNAME" --password-stdin ghcr.io
+        tags=""; for name in $names; do tags="$tags -t $ghcr:$name"; done
+        docker buildx imagetools create $tags "$CI_REGISTRY_IMAGE:sha-$CI_COMMIT_SHORT_SHA"
+        docker buildx imagetools inspect "$ghcr:sha-$CI_COMMIT_SHORT_SHA"
+      fi
