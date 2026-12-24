@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff8a3d"/><stop offset="1" stop-color="#d6246e"/></linearGradient>
+<!-- The gap around the console -->
+<mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="512" height="512"><rect width="512" height="512" fill="#fff"/><g transform="translate(256 376) scale(0.76) translate(-256 -256)" fill="#000" stroke="#000" stroke-width="47" stroke-linejoin="round"><rect x="24" y="146" width="464" height="220" rx="104"/></g></mask>
+</defs>
+<rect width="512" height="512" fill="url(#g)"/>
+<g mask="url(#m)"><rect x="48" y="44" width="416" height="276" rx="36" fill="#3a0c33"/><path d="M48 112V80a36 36 0 0 1 36-36H428a36 36 0 0 1 36 36V112Z" fill="#fff" opacity=".16"/><circle cx="88" cy="78" r="10" fill="#fff" opacity=".75"/><circle cx="120" cy="78" r="10" fill="#fff" opacity=".75"/><circle cx="152" cy="78" r="10" fill="#fff" opacity=".75"/></g>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g transform="translate(75.22 159.5) scale(0.46)" stroke="#ffd166" stroke-width="39.130434782608695"><path transform="translate(0 0)" d="M0 150V0H54a42 42 0 0 1 0 84H0"/><path transform="translate(138 0)" d="M94 34C90 8 70 0 48 0C18 0 4 16 4 38C4 66 28 70 48 75C72 81 94 86 94 112C94 136 76 150 48 150C22 150 4 140 2 114"/><path transform="translate(276 0)" d="M0 150V0H54a42 42 0 0 1 0 84H0"/><path transform="translate(414 0)" d="M0 0H40C76 0 96 28 96 75C96 122 76 150 40 150H0Z"/><path transform="translate(552 0)" d="M86 0H0V150H86M0 74H72"/><path transform="translate(690 0)" d="M0 0L48 150L96 0"/></g></g>
+<g transform="translate(256 376) scale(0.76) translate(-256 -256)"><g fill="#3a0c33"><rect x="24" y="146" width="464" height="220" rx="104" fill="#ffffff"/><rect x="128" y="172" width="256" height="156" rx="14"/><path d="M66 216h20v20h20v20h-20v20h-20v-20h-20v-20h20z"/><circle cx="76" cy="306" r="13"/><circle cx="436" cy="219" r="11"/><circle cx="436" cy="273" r="11"/><circle cx="409" cy="246" r="11"/><circle cx="463" cy="246" r="11"/><rect x="196" y="341" width="24" height="9" rx="4.5"/><rect x="230" y="341" width="24" height="9" rx="4.5"/><rect x="264" y="341" width="24" height="9" rx="4.5"/><rect x="298" y="341" width="24" height="9" rx="4.5"/></g></g>
+</svg>
