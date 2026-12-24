@@ -27,8 +27,8 @@ docker pull ghcr.io/nyirsh/vitals-psp-sdk:latest
 docker pull registry.gitlab.com/nyirsh/vitals-psp-sdk:latest
 ```
 
-vitals' `psp/Makefile` uses `nyirsh/vitals-psp-sdk:latest` and pulls it the first time it's needed
-(`make pull` for a newer one; `make IMAGE=<tag>` for another). The toolchain is on the `PATH`, with
+vitals' `psp/Makefile` pins the image of one pspdev release (`pspdev-v20261203`) and pulls it the first
+time it's needed (`make IMAGE=<tag>` for another). The toolchain is on the `PATH`, with
 `PSPDEV` set:
 
 ```bash
@@ -54,6 +54,7 @@ per-architecture images the others are made from.
   archive unpacks the same anywhere. The second is Ubuntu 26.04 with the toolchain and the packages
   vitals' build and the toolchain's programs need; its last step checks that every program in the
   toolchain finds its libraries, so a missing one fails here rather than in vitals' build.
+- `tools/update_pspdev.sh`: moves the Dockerfile to pspdev's latest release.
 - `.gitlab-ci.yml`: GitLab CI, on the same self-hosted runners as
   [vitals-ps3-sdk](https://gitlab.com/nyirsh/vitals-ps3-sdk) (its `docs/self-hosted-runner.md` sets
   them up). It publishes to the project's container registry, and copies each image to Docker Hub
@@ -64,14 +65,38 @@ built on 24.04, runs on it too.
 
 ## Moving to a newer pspdev release
 
-Set `PSPDEV_RELEASE` and the two archives' `_SHA256` in the Dockerfile from the release's page
-(`gh release view --repo pspdev/pspdev <release> --json assets` lists each asset's digest), then
-rebuild vitals' PSP modules and check that the default libssl still fits Sony's block.
+`tools/update_pspdev.sh` sets `PSPDEV_RELEASE` and the two archives' `_SHA256` in the Dockerfile to the
+latest release's. For another one, take them from its page
+(`gh release view --repo pspdev/pspdev <release> --json assets` lists each asset's digest). Then
+rebuild vitals' PSP modules and check that the default libssl still takes less memory than Sony's
+(vitals' `shared/tools/memory_check.py psp`): it has very little room.
+
+### On a schedule
+
+The CI's `update-pspdev` job opens a merge request when pspdev has a newer release, about once a
+month. It needs a token that can push a branch, and a schedule, in this project's GitLab:
+
+1. **The token:** **Settings > Access tokens > Add new token**: role **Developer**, scope
+   `write_repository` only. It expires (after a year at most): note the date, as the job fails from
+   then on until the variable has a new one.
+2. **The variable:** **Settings > CI/CD > Variables**: `PSPDEV_UPDATE_TOKEN`, **Masked and hidden**,
+   with **Protect variable** on.
+3. **The schedule:** **Build > Pipeline schedules > New schedule**: once a week, say
+   `0 6 * * 1`, target branch `main` (the runner only takes protected branches). Its **Run** button
+   tries it right away.
+
+A merge request isn't built before it's merged, as the runner takes no jobs from other branches. To
+try one first, check its branch out and build it locally. Merging it builds and publishes the image,
+and moves `latest`. vitals stays on the release it pins until its own pin is moved.
+
+Each release gets one merge request. To skip a release, close its merge request but keep the
+branch; deleting the branch makes the next run open it again.
 
 ## When the CI runs
 
 On a push to the default branch that changes the Dockerfile or the CI file; on a `v*` tag; and by
-hand (Build > Pipelines > Run pipeline).
+hand (Build > Pipelines > Run pipeline). On a pipeline schedule it builds nothing, and only looks for a
+newer pspdev release (above).
 
 ## Building it locally
 

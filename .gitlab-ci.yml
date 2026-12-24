@@ -19,12 +19,16 @@
 # instead: the architecture that isn't its own is then built under QEMU (binfmt), which for this
 # image (no compiling) takes minutes. The same runners as vitals-ps3-sdk's
 # (../vitals-ps3-sdk/docs/self-hosted-runner.md)
-stages: [build, publish]
+#
+# A pipeline schedule builds nothing: it only looks for a newer pspdev release, and opens a merge
+# request for it (update-pspdev). Merging that builds and publishes the image as any change does
+stages: [update, build, publish]
 
 workflow:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v/
     - if: $CI_PIPELINE_SOURCE == "web"
+    - if: $CI_PIPELINE_SOURCE == "schedule"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
       changes: [Dockerfile, .dockerignore, .gitlab-ci.yml]
 
@@ -33,10 +37,49 @@ workflow:
 default:
   interruptible: true
 
+# A merge request for pspdev's latest release, when the Dockerfile has an older one. It needs the
+# PSPDEV_UPDATE_TOKEN variable, a project access token (README.md). A release gets
+# one: while its branch, pspdev-<release>, is there, it isn't pushed again
+update-pspdev:
+  stage: update
+  image: docker:28
+  tags: [vitals-sdk-amd64]
+  timeout: 10m
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+  script:
+    - |
+      set -eu
+      if [ -z "${PSPDEV_UPDATE_TOKEN:-}" ]; then
+        echo "PSPDEV_UPDATE_TOKEN is missing: README.md says how to make it"; exit 1
+      fi
+      tools/update_pspdev.sh
+      if git diff --quiet -- Dockerfile; then exit 0; fi
+      release=$(sed -n 's/^ARG PSPDEV_RELEASE=//p' Dockerfile)
+      branch="pspdev-$release"
+      remote="$CI_SERVER_PROTOCOL://oauth2:$PSPDEV_UPDATE_TOKEN@$CI_SERVER_HOST:$CI_SERVER_PORT/$CI_PROJECT_PATH.git"
+      existing=$(git ls-remote "$remote" "refs/heads/$branch")
+      if [ -n "$existing" ]; then
+        echo "$branch is there already: its merge request is waiting, or was closed"; exit 0
+      fi
+      git checkout -b "$branch"
+      git -c user.name="pspdev update" -c user.email="pspdev-update@noreply.invalid" \
+        commit -m "Update pspdev to $release" -- Dockerfile
+      git push "$remote" "HEAD:refs/heads/$branch" \
+        -o merge_request.create \
+        -o merge_request.target="$CI_DEFAULT_BRANCH" \
+        -o merge_request.remove_source_branch \
+        -o merge_request.title="Update pspdev to $release" \
+        -o merge_request.description="What changed: https://github.com/pspdev/pspdev/releases/tag/$release - Merging builds the image, publishes it as pspdev-$release and moves latest. vitals stays on the image it pins: move its pin separately, run shared/tools/memory_check.py psp and test on a console."
+
 # The host's Docker, through the socket the runner mounts (no Docker-in-Docker service)
 .docker:
   image: docker:28
   tags: [vitals-sdk-amd64]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule"
+      when: never
+    - when: on_success
   before_script:
     - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
 
